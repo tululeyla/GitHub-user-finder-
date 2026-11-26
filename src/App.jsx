@@ -14,11 +14,11 @@ export default function App() {
   const debouncedSearchTerm = useDebounce(inputSearch, 500);
 
   useEffect(() => {
-    // If the input is cleared, reset everything and exit early
     if (!debouncedSearchTerm) {
       setUser(null);
       setRepo([]);
       setError(null);
+      setRepoSearch(""); // === NEW (DAY 19): Clear repo filter when search is empty ===
       return;
     }
 
@@ -26,15 +26,19 @@ export default function App() {
     const { signal } = controller;
     setLoading(true);
     setError(null);
-    // Clear previous user data immediately while loading a new search
-    setUser(null); 
+    setUser(null);
     setRepo([]);
+    setRepoSearch(""); // === NEW (DAY 19): Reset repo filter for the new user ===
 
     fetch(`https://api.github.com/users/${debouncedSearchTerm}`, { signal })
       .then((response) => {
         if (!response.ok) {
           if (response.status === 404) {
             throw new Error("User not found. Please check the username and try again.");
+          }
+          // === NEW (DAY 19): Detect GitHub API rate limit (403) ===
+          if (response.status === 403) {
+            throw new Error("GitHub API rate limit reached. Wait a bit and try again.");
           }
           throw new Error(`Error fetching user, status: ${response.status}`);
         }
@@ -48,7 +52,7 @@ export default function App() {
         if (err.name === "AbortError") return;
         setLoading(false);
         setError(err.message);
-        setUser(null); // Ensure user card is cleared on error
+        setUser(null);
       });
 
     fetch(`https://api.github.com/users/${debouncedSearchTerm}/repos`, { signal })
@@ -83,7 +87,7 @@ export default function App() {
   return (
     <div style={{ maxWidth: "600px", margin: "40px auto", fontFamily: "sans-serif", padding: "20px" }}>
       <h2>GitHub User Finder</h2>
-      
+
       <input
         type="text"
         value={inputSearch}
@@ -92,8 +96,24 @@ export default function App() {
         style={{ width: "100%", padding: "10px", fontSize: "16px", marginBottom: "15px" }}
       />
 
-      {loading && <p style={{ color: "#666" }}>Searching GitHub...</p>}
-      
+      {/* === NEW (DAY 19): Loading skeleton block while fetching === */}
+      {loading && (
+        <div
+          aria-busy="true"
+          style={{
+            padding: "16px",
+            border: "1px solid #e5e7eb",
+            borderRadius: "6px",
+            marginBottom: "15px",
+            backgroundColor: "#f9fafb",
+          }}
+        >
+          <div style={{ width: "45%", height: "18px", backgroundColor: "#e5e7eb", borderRadius: "4px", marginBottom: "10px" }} />
+          <div style={{ width: "80%", height: "14px", backgroundColor: "#e5e7eb", borderRadius: "4px", marginBottom: "8px" }} />
+          <div style={{ width: "60%", height: "14px", backgroundColor: "#e5e7eb", borderRadius: "4px" }} />
+        </div>
+      )}
+
       {error && (
         <div style={{ padding: "12px", backgroundColor: "#ffe6e6", color: "#d9534f", borderRadius: "4px", marginBottom: "15px" }}>
           {error}
