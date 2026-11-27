@@ -1,6 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react"; // === NEW (DAY 20): Import useMemo ===
 import UserCard from "./components/UserCard";
 import RepoList from "./components/RepoList";
+import RepoControls from "./components/RepoControls"; // === NEW (DAY 20): Import RepoControls ===
 import useDebounce from "./hooks/useDebounce";
 
 export default function App() {
@@ -18,7 +19,7 @@ export default function App() {
       setUser(null);
       setRepo([]);
       setError(null);
-      setRepoSearch(""); // === NEW (DAY 19): Clear repo filter when search is empty ===
+      setRepoSearch("");
       return;
     }
 
@@ -28,7 +29,7 @@ export default function App() {
     setError(null);
     setUser(null);
     setRepo([]);
-    setRepoSearch(""); // === NEW (DAY 19): Reset repo filter for the new user ===
+    setRepoSearch("");
 
     fetch(`https://api.github.com/users/${debouncedSearchTerm}`, { signal })
       .then((response) => {
@@ -36,7 +37,6 @@ export default function App() {
           if (response.status === 404) {
             throw new Error("User not found. Please check the username and try again.");
           }
-          // === NEW (DAY 19): Detect GitHub API rate limit (403) ===
           if (response.status === 403) {
             throw new Error("GitHub API rate limit reached. Wait a bit and try again.");
           }
@@ -71,18 +71,21 @@ export default function App() {
     };
   }, [debouncedSearchTerm]);
 
-  const filteredRepo = [...repo]
-    .filter((re) => re.name.toLowerCase().includes(repoSearch.toLowerCase()))
-    .sort((a, b) => {
-      if (sortOrder === "a-z") {
-        return a.name.localeCompare(b.name);
-      } else if (sortOrder === "z-a") {
-        return b.name.localeCompare(a.name);
-      } else if (sortOrder === "stars") {
-        return b.stargazers_count - a.stargazers_count;
-      }
-      return 0;
-    });
+  // === NEW (DAY 20): Memoize filtered and sorted repositories ===
+  const filteredRepo = useMemo(() => {
+    return [...repo]
+      .filter((re) => re.name.toLowerCase().includes(repoSearch.toLowerCase()))
+      .sort((a, b) => {
+        if (sortOrder === "a-z") {
+          return a.name.localeCompare(b.name);
+        } else if (sortOrder === "z-a") {
+          return b.name.localeCompare(a.name);
+        } else if (sortOrder === "stars") {
+          return b.stargazers_count - a.stargazers_count;
+        }
+        return 0;
+      });
+  }, [repo, repoSearch, sortOrder]);
 
   return (
     <div style={{ maxWidth: "600px", margin: "40px auto", fontFamily: "sans-serif", padding: "20px" }}>
@@ -96,7 +99,6 @@ export default function App() {
         style={{ width: "100%", padding: "10px", fontSize: "16px", marginBottom: "15px" }}
       />
 
-      {/* === NEW (DAY 19): Loading skeleton block while fetching === */}
       {loading && (
         <div
           aria-busy="true"
@@ -125,24 +127,14 @@ export default function App() {
       {user && (
         <div style={{ marginTop: "25px" }}>
           <h3>Repositories ({filteredRepo.length})</h3>
-          <div style={{ display: "flex", gap: "10px", marginBottom: "15px" }}>
-            <input
-              value={repoSearch}
-              type="text"
-              placeholder="Filter repo by name..."
-              onChange={(e) => setRepoSearch(e.target.value)}
-              style={{ flex: 1, padding: "8px" }}
-            />
-            <select
-              value={sortOrder}
-              onChange={(e) => setSortOrder(e.target.value)}
-              style={{ padding: "8px" }}
-            >
-              <option value="a-z">A-Z</option>
-              <option value="z-a">Z-A</option>
-              <option value="stars">Stars</option>
-            </select>
-          </div>
+
+          {/* === NEW (DAY 20): Render extracted RepoControls component === */}
+          <RepoControls
+            repoSearch={repoSearch}
+            onRepoSearchChange={setRepoSearch}
+            sortOrder={sortOrder}
+            onSortOrderChange={setSortOrder}
+          />
 
           {filteredRepo.length === 0 ? (
             <p style={{ color: "#777" }}>No repositories match your filter.</p>
