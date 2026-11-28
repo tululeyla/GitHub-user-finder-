@@ -1,8 +1,11 @@
-import { useState, useEffect, useMemo } from "react"; // === NEW (DAY 20): Import useMemo ===
+import { useState, useEffect, useMemo } from "react";
 import UserCard from "./components/UserCard";
 import RepoList from "./components/RepoList";
-import RepoControls from "./components/RepoControls"; // === NEW (DAY 20): Import RepoControls ===
+import RepoControls from "./components/RepoControls";
+import RecentSearches from "./components/RecentSearches"; // === NEW (DAY 21): Import RecentSearches ===
 import useDebounce from "./hooks/useDebounce";
+
+const STORAGE_KEY = "github_recent_searches"; // === NEW (DAY 21): Storage key constant ===
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -12,7 +15,28 @@ export default function App() {
   const [repo, setRepo] = useState([]);
   const [repoSearch, setRepoSearch] = useState("");
   const [sortOrder, setSortOrder] = useState("a-z");
+
+  // === NEW (DAY 21): Lazy initializer reads saved history from localStorage once ===
+  const [recentSearches, setRecentSearches] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+
   const debouncedSearchTerm = useDebounce(inputSearch, 500);
+
+  // === NEW (DAY 21): Persist recentSearches to localStorage whenever it changes ===
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(recentSearches));
+    } catch {
+      // Ignore storage quota or private-mode errors
+    }
+  }, [recentSearches]);
 
   useEffect(() => {
     if (!debouncedSearchTerm) {
@@ -47,6 +71,17 @@ export default function App() {
       .then((data) => {
         setUser(data);
         setLoading(false);
+
+        // === NEW (DAY 21): Record found login at front, deduplicated, max 5 items ===
+        if (data?.login) {
+          const cleanLogin = data.login;
+          setRecentSearches((prev) => {
+            const withoutDuplicate = prev.filter(
+              (item) => item.toLowerCase() !== cleanLogin.toLowerCase()
+            );
+            return [cleanLogin, ...withoutDuplicate].slice(0, 5);
+          });
+        }
       })
       .catch((err) => {
         if (err.name === "AbortError") return;
@@ -71,7 +106,6 @@ export default function App() {
     };
   }, [debouncedSearchTerm]);
 
-  // === NEW (DAY 20): Memoize filtered and sorted repositories ===
   const filteredRepo = useMemo(() => {
     return [...repo]
       .filter((re) => re.name.toLowerCase().includes(repoSearch.toLowerCase()))
@@ -87,6 +121,15 @@ export default function App() {
       });
   }, [repo, repoSearch, sortOrder]);
 
+  // === NEW (DAY 21): Handlers for selecting a saved search or clearing history ===
+  const handleSelectRecentSearch = (login) => {
+    setInputSearch(login);
+  };
+
+  const handleClearRecentSearches = () => {
+    setRecentSearches([]);
+  };
+
   return (
     <div style={{ maxWidth: "600px", margin: "40px auto", fontFamily: "sans-serif", padding: "20px" }}>
       <h2>GitHub User Finder</h2>
@@ -97,6 +140,13 @@ export default function App() {
         onChange={(e) => setInputSearch(e.target.value)}
         placeholder="Search GitHub username..."
         style={{ width: "100%", padding: "10px", fontSize: "16px", marginBottom: "15px" }}
+      />
+
+      {/* === NEW (DAY 21): Render recent search history buttons === */}
+      <RecentSearches
+        searches={recentSearches}
+        onSelectSearch={handleSelectRecentSearch}
+        onClearSearches={handleClearRecentSearches}
       />
 
       {loading && (
@@ -128,7 +178,6 @@ export default function App() {
         <div style={{ marginTop: "25px" }}>
           <h3>Repositories ({filteredRepo.length})</h3>
 
-          {/* === NEW (DAY 20): Render extracted RepoControls component === */}
           <RepoControls
             repoSearch={repoSearch}
             onRepoSearchChange={setRepoSearch}
